@@ -1,0 +1,33 @@
+CSC447 - QUICK STUDENT PATHS
+Based on the supplied Fall 2026 PDF. Instructor updates take priority.
+
+IN STUDIO: read serial C/C++ -> run images -> check your own parallel output -> compare equivalent timings.
+You implement the parallel version yourself; Studio is a reference and comparison aid.
+
+3. PARALLEL IMAGE FILTERING | OpenMP parallel for | PDF p. 2
+  1. Write serial 3x3 box-blur and sharpening loops. Document weights, rounding, clipping and edge handling.
+  2. Parallelize rows/tiles; read unchanged input and write a separate output buffer. Read neighbors across tile edges.
+  3. Test both filters at three or more resolutions; verify every pixel and the borders.
+  Evidence: Show correctness, time, speedup and MP/s for each filter; explain the pixel-count basis.
+  Studio: Use Box blur (3x3) or Sharpen (3x3); inspect the filter loop and check your corresponding PNG.
+
+FOR EVERY PROJECT
+- Confirm your allocated project with Dr. Rachad; work in exactly 4 students. C or C++ is accepted.
+- Read/run the sequential baseline; implement and explain your own assigned parallel API. Projects 2, 3 and 7 require student-written loops/kernels.
+- Use the same inputs/operations for both versions. Check correctness outside timing.
+- Main wall-clock timer: before first image load through all output saves and worker completion, including thread/queue/communication costs. State setup excluded equally.
+- Report seconds, sequential-median / parallel-median speedup, and outputs/s; for single-image operations also MP/s with input/output basis.
+- Include a compact table and two plots: time/speedup versus workers/configuration; throughput/speedup versus workload size. Explain overhead and cases with no speedup.
+
+WHAT TO SUBMIT - ONE GROUP ZIP
+- One member uploads CSC447_ProjectXX_GroupName.zip to Blackboard by Friday 4 December 2026.
+- Report.pdf: 4-5 pages, maximum 5 including figures, references and contributions; readable 11-point text, normal margins.
+- Page 1 top: project title/number, all 4 names and student IDs.
+- Report sections: objective/workload; sequential/parallel design + small diagram; setup; results/discussion; conclusion/limits; each member's contribution + references.
+- Include every serial/parallel source file, headers and build files as actual files.
+- README.txt: dependencies, exact compile/run commands, input preparation, worker/process settings, one reproducible correctness test and main experiments.
+- Cite reused code, Studio references, image libraries, datasets and documentation. Each member contributes to code/testing/report/presentation.
+
+LIVE DEMO
+- Assigned slot on Wednesday 2 or Friday 4 December 2026; about 10-12 minutes including demo/questions.
+- Every member speaks and explains their contribution. Run both versions on the same sample; show matching output and change workers/ranks/GPU settings or input size.
