@@ -1,0 +1,20 @@
+# OS
+cat /etc/os-release
+uname -a
+
+# CPU model, cores, threads, cache
+lscpu
+nproc                       # logical threads available
+grep -m1 "model name" /proc/cpuinfo
+
+# RAM
+free -h
+
+# Compiler and OpenMP
+gcc --version
+echo | gcc -fopenmp -dM -E - | grep _OPENMP     # OpenMP version code
+make --version | head -1
+python3 --version
+
+# Am I in WSL, and which version?
+grep -i microsoft /proc/version
