@@ -1,0 +1,26 @@
+@page { size: A4; margin: 2cm 2cm 1.8cm 2cm; }
+body { font-family: "DejaVu Serif", "Times New Roman", serif; font-size: 11pt;
+       line-height: 1.32; color: #111; }
+h1 { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 15pt; margin: 0 0 2pt 0; }
+h2 { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 12pt; margin: 11pt 0 3pt 0;
+     border-bottom: 0.6pt solid #999; padding-bottom: 1pt; }
+h3 { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 11pt; margin: 7pt 0 2pt 0; }
+p { margin: 0 0 5pt 0; text-align: justify; }
+ul { margin: 0 0 5pt 0; padding-left: 16pt; }
+li { margin-bottom: 1.5pt; }
+.meta { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 10pt; color: #333;
+        margin-bottom: 6pt; }
+table { border-collapse: collapse; width: 100%; font-size: 8.5pt; margin: 3pt 0 6pt 0;
+        font-family: "DejaVu Sans", Arial, sans-serif; }
+th, td { border: 0.5pt solid #bbb; padding: 1.5pt 4pt; }
+th { background: #eeedea; text-align: left; }
+td.n, th.n { text-align: right; }
+figure { margin: 4pt 0 6pt 0; text-align: center; page-break-inside: avoid; }
+figure img { width: 100%; }
+figcaption { font-size: 9pt; color: #333; font-family: "DejaVu Sans", Arial, sans-serif; }
+code, pre { font-family: "DejaVu Sans Mono", monospace; font-size: 9pt; }
+pre { background: #f4f3f0; padding: 4pt 6pt; margin: 3pt 0 6pt 0; white-space: pre-wrap; }
+.two { display: flex; gap: 10pt; }
+.two > div { flex: 1; }
+.small { font-size: 9.5pt; }
+.todo { background: #fff3c4; }

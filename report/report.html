@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CSC447 Project 3 - Parallel Image Filtering with OpenMP</title>
+<link rel="stylesheet" href="report.css">
+</head>
+<body>
+
+<h1>Parallel Image Filtering with OpenMP</h1>
+<div class="meta">
+CSC447 Creative Space Projects, Fall 2026 &middot; <b>Project 3</b> &middot; Group: <span class="todo">&lt;group name&gt;</span><br>
+<span class="todo">&lt;Name 1&gt; (&lt;ID&gt;)</span>, <span class="todo">&lt;Name 2&gt; (&lt;ID&gt;)</span>,
+<span class="todo">&lt;Name 3&gt; (&lt;ID&gt;)</span>, <span class="todo">&lt;Name 4&gt; (&lt;ID&gt;)</span>
+</div>
+
+<h2>1. Objective and workload</h2>
+<p>Creative Space users often soften or crisp up large photos and scans before printing posters or
+publishing digital artwork. Both operations are 3&times;3 neighbourhood filters, and at 4K/8K
+resolution a single pass takes a noticeable fraction of a second on one core. Our goal is to speed
+up the filtering of <i>one large image</i> by dividing its output pixels among CPU threads with
+OpenMP <code>#pragma omp parallel for</code>, while producing exactly the same image as a
+sequential baseline.</p>
+<p><b>Operations.</b> A 3&times;3 box blur and a 3&times;3 sharpening filter, applied independently to each
+8-bit channel (RGB or greyscale). <b>Input.</b> Four deterministic, photo-like RGB test images
+(gradients, hard-edged shapes, thin lines and sensor-like noise) at 1280&times;720 (0.9&nbsp;MP),
+1920&times;1080 (2.1&nbsp;MP), 3840&times;2160 (8.3&nbsp;MP) and 7680&times;4320 (33.2&nbsp;MP), stored as binary PPM.
+Any Creative Space photo can be converted with our <code>imgtool.py convert</code> script and used the
+same way. <b>Output.</b> A filtered image of the same size, and a timing report.</p>
+
+<h2>2. Sequential and parallel design</h2>
+<table>
+<tr><th>Filter</th><th>Coefficients</th><th>Arithmetic, rounding and range</th></tr>
+<tr><td>Box blur</td><td>(1/9)&middot;[1 1 1; 1 1 1; 1 1 1]</td><td>S = sum of 9 samples (0&ndash;2295); out = (S+4)/9 in integer division, i.e. round half up; result 0&ndash;255</td></tr>
+<tr><td>Sharpen</td><td>[0 &minus;1 0; &minus;1 5 &minus;1; 0 &minus;1 0]</td><td>S = 5c &minus; up &minus; down &minus; left &minus; right (&minus;1020&ndash;1275); out = clamp(S, 0, 255); exact, no rounding</td></tr>
+</table>
+<p><b>Edge rule:</b> clamp-to-edge (replicate). A neighbour outside the image is replaced by the
+nearest valid row or column, so border pixels use the same kernel as interior pixels. All
+arithmetic is integer, so any correct parallel schedule must give a <i>bit-identical</i> image.</p>
+<p><b>Baseline.</b> <code>filter_sequential</code> loops over output rows; for each row it computes the
+clamped row indices <code>y&minus;1</code>, <code>y+1</code> once, then loops over columns and channels.
+The input is an unchanged, read-only buffer; results go to a separate output buffer (never in place).</p>
+<p><b>Parallel version.</b> <code>filter_parallel_rows</code> is the same loop with
+<code>#pragma omp parallel for schedule(static) num_threads(T) default(none) shared(in,out,f,h,w)</code>.
+The static schedule gives each thread one contiguous band of about h/T output rows (Figure&nbsp;A).
+To compute its first and last row a thread reads one &ldquo;halo&rdquo; row that belongs to its neighbour&rsquo;s band.
+That is safe because the input is never written. We also implemented <code>filter_parallel_tiles</code>:
+the output is cut into 128&times;128 tiles and <code>collapse(2)</code> spreads the
+(tile-row, tile-column) iterations over the team. Pixels on tile edges read their neighbours from
+the shared input in the same way.</p>
+<p><b>Shared / private data and synchronisation.</b> The input image, output image, filter type and
+dimensions are shared. The loop index, row pointers and the per-pixel accumulator are private
+(declared inside the loop body). Every output sample is written by exactly one thread, and no
+thread reads the output buffer, so there are no data races and no locks, atomics or critical
+sections. The only synchronisation is the implicit barrier at the end of the parallel loop.
+The sequential and both parallel versions call the same inner routine
+(<code>filter_region</code>) on different ranges, so only the work division differs.</p>
+<figure>
+<img src="design.svg" alt="design diagram" style="width:88%">
+<figcaption>Figure A. Row-band decomposition: shared read-only input, per-thread halo rows, disjoint output bands.</figcaption>
+</figure>
+
+<h2>3. Experimental setup</h2>
+<ul class="small">
+<li><b>Hardware:</b> Intel Core i7-6820HQ (Skylake, 4 cores / 8 hardware threads, 2.7&nbsp;GHz base),
+15&nbsp;GB RAM, laptop. <b>Software:</b> Ubuntu 24.04, Linux 6.14, GCC 13.3, <code>-O2 -fopenmp</code>, C11.</li>
+<li><b>Configurations:</b> sequential; OpenMP rows and 128&times;128 tiles with T = 1, 2, 4, 6, 8 threads;
+both filters; four image sizes. That is 88 configurations, each run 9 times (792 runs). Runs were
+interleaved (every configuration once, then repeat) so that thermal or background drift affects all
+configurations equally. We report the <b>median</b>.</li>
+<li><b>Timing boundary (application time):</b> <code>clock_gettime(CLOCK_MONOTONIC)</code> starts just
+before the input file is read and stops after the output file is written and closed. It includes
+reading, output allocation, OpenMP team creation (each run is a fresh process), filtering, the
+barrier and writing. Argument parsing, checks and printing are excluded. The <b>filter-only</b> time
+of the loop alone is also recorded. Speedup = sequential median / parallel median for the same image,
+filter and boundary. Throughput = images/s (application) and MP/s of input pixels (input and output
+sizes are equal).</li>
+<li><b>I/O placement:</b> benchmark outputs were written to <code>/dev/shm</code> (RAM-backed tmpfs). In a
+first attempt, writing 100&nbsp;MB files to the laptop SSD made save times depend on kernel write-back.
+Inputs come from the warm page cache. The same setup was used for sequential and parallel runs.</li>
+<li><b>Correctness method:</b> <code>verify</code> compares (1) the sequential output with an
+independently written naive convolution (generic kernel matrix with a clamped pixel accessor),
+(2) every parallel output with the sequential output for T = 1, 2, 3, 4, 7, 8, 16, rows and tiles of
+1, 16, 64 and 128 pixels, and (3) hand-computed corner, edge and centre values on a 3&times;3 image.
+Every sample of every image is compared, borders included. The output buffer is pre-filled with a
+sentinel so an unwritten pixel is caught, and the input is checked to be unchanged.</li>
+</ul>
+
+<h2>4. Results and discussion</h2>
+<p><b>Correctness.</b> The test suite covers 18 images: 14 random images including 1&times;1, 7&times;1,
+1&times;7, 2&times;2 and odd sizes in grey and RGB, plus the four test images. It makes 1,235 full-image
+comparisons over 8.38&times;10<sup>9</sup> samples with <b>0 differences</b>. A deliberately wrong edge
+rule (reflect instead of clamp) was caught with 22 failures, which shows that the checks are sensitive.
+In the demo, <code>imgcmp</code> reports <i>IDENTICAL</i> for sequential vs. parallel outputs at every
+thread count.</p>
+
+<table>
+<tr><th>Image</th><th>Filter</th><th class="n">Seq filter (s)</th><th class="n">4T filter (s)</th><th class="n">8T filter (s)</th>
+<th class="n">Filter speedup 4T/8T</th><th class="n">Seq app (s)</th><th class="n">8T app (s)</th><th class="n">App speedup 4T/8T</th><th class="n">8T MP/s (filter)</th><th class="n">8T images/s</th></tr>
+<tr><td>1280&times;720</td><td>blur</td><td class="n">0.0099</td><td class="n">0.0027</td><td class="n">0.0026</td><td class="n" style="white-space:nowrap">3.61 / 3.78</td><td class="n">0.0120</td><td class="n">0.0047</td><td class="n" style="white-space:nowrap">2.51 / 2.53</td><td class="n">353</td><td class="n">211.9</td></tr>
+<tr><td>1920&times;1080</td><td>blur</td><td class="n">0.0220</td><td class="n">0.0062</td><td class="n">0.0053</td><td class="n" style="white-space:nowrap">3.56 / 4.12</td><td class="n">0.0269</td><td class="n">0.0103</td><td class="n" style="white-space:nowrap">2.37 / 2.61</td><td class="n">389</td><td class="n">97.1</td></tr>
+<tr><td>3840&times;2160</td><td>blur</td><td class="n">0.0903</td><td class="n">0.0226</td><td class="n">0.0199</td><td class="n" style="white-space:nowrap">4.00 / 4.53</td><td class="n">0.1110</td><td class="n">0.0406</td><td class="n" style="white-space:nowrap">2.65 / 2.74</td><td class="n">416</td><td class="n">24.7</td></tr>
+<tr><td>7680&times;4320</td><td>blur</td><td class="n">0.3434</td><td class="n">0.0907</td><td class="n">0.0793</td><td class="n" style="white-space:nowrap">3.79 / 4.33</td><td class="n">0.4206</td><td class="n">0.1596</td><td class="n" style="white-space:nowrap">2.52 / 2.64</td><td class="n">418</td><td class="n">6.27</td></tr>
+<tr><td>1280&times;720</td><td>sharpen</td><td class="n">0.0086</td><td class="n">0.0024</td><td class="n">0.0029</td><td class="n" style="white-space:nowrap">3.51 / 2.92</td><td class="n">0.0107</td><td class="n">0.0050</td><td class="n" style="white-space:nowrap">2.32 / 2.13</td><td class="n">314</td><td class="n">199.2</td></tr>
+<tr><td>1920&times;1080</td><td>sharpen</td><td class="n">0.0189</td><td class="n">0.0056</td><td class="n">0.0049</td><td class="n" style="white-space:nowrap">3.38 / 3.86</td><td class="n">0.0240</td><td class="n">0.0098</td><td class="n" style="white-space:nowrap">2.29 / 2.44</td><td class="n">423</td><td class="n">101.7</td></tr>
+<tr><td>3840&times;2160</td><td>sharpen</td><td class="n">0.0737</td><td class="n">0.0203</td><td class="n">0.0190</td><td class="n" style="white-space:nowrap">3.64 / 3.88</td><td class="n">0.0947</td><td class="n">0.0409</td><td class="n" style="white-space:nowrap">2.39 / 2.32</td><td class="n">436</td><td class="n">24.4</td></tr>
+<tr><td>7680&times;4320</td><td>sharpen</td><td class="n">0.2863</td><td class="n">0.0783</td><td class="n">0.0734</td><td class="n" style="white-space:nowrap">3.66 / 3.90</td><td class="n">0.3624</td><td class="n">0.1555</td><td class="n" style="white-space:nowrap">2.34 / 2.33</td><td class="n">452</td><td class="n">6.43</td></tr>
+</table>
+<p class="small" style="margin-top:-3pt">Table 1. Medians of 9 runs, OpenMP row division. 4T/8T = 4/8 threads. App = load + filter + save.
+The full data (all thread counts, tiles, load/save split) is in <code>results/summary.csv</code>.</p>
+
+<figure><img src="../results/fig1_kernel_speedup.png" alt="filter-only speedup">
+<figcaption>Figure 1. Filter-only speedup vs. number of threads for each resolution.</figcaption></figure>
+
+<p><b>Scaling of the filter loop.</b> Up to 4 threads (one per physical core) the speedup is close to
+linear: 1.8&ndash;2.0&times; at 2 threads and 3.4&ndash;4.0&times; at 4 threads. Going to 8 threads uses
+Hyper-Threading and adds only 5&ndash;16% (it even loses for sharpen on the smallest image; best: 4.53&times; for blur on 3840&times;2160, 4.33&times; on
+7680&times;4320). The two hardware threads of a core share its execution units, and our integer
+loop already keeps them fairly busy. 6 threads is <i>slower</i> than 4 in every case (2.9&ndash;3.5&times;). With <code>schedule(static)</code> every thread gets the same number of rows,
+but with 6 threads on 4 cores, two cores run two threads each. Those four threads go at about
+half speed, and the whole loop waits for them at the barrier. This is load imbalance caused by
+unequal hardware, not by the image.</p>
+
+<figure><img src="../results/fig2_app_speedup.png" alt="application speedup">
+<figcaption>Figure 2. Application speedup (timer from before loading to after saving).</figcaption></figure>
+
+<p><b>Application time and Amdahl&rsquo;s law.</b> Reading and writing the PPM files stays sequential. For the
+7680&times;4320 blur, load (0.043&nbsp;s) plus save (0.040&nbsp;s) is about 20% of the 0.42&nbsp;s sequential
+run. That fraction alone limits the application speedup to about 5&times; even with infinitely many
+threads. With the 8-thread filter time (0.079&nbsp;s) the model predicts
+0.42/(0.083+0.079)&nbsp;&asymp;&nbsp;2.6&times;, which matches the 2.64&times; we measured. This is why the
+application speedup levels off at 2.3&ndash;2.7&times; while the filter speedup reaches 4&ndash;4.5&times;.</p>
+
+<figure><img src="../results/fig3_throughput_size.png" alt="throughput vs size">
+<figcaption>Figure 3. Filter throughput (input megapixels per second) vs. workload size.</figcaption></figure>
+
+<p><b>Effect of workload size.</b> Sequential throughput is flat (about 93&ndash;97&nbsp;MP/s for blur and
+107&ndash;116&nbsp;MP/s for sharpen, which has 5 non-zero taps instead of 9). The parallel throughput
+grows with image size: at 8 threads it rises from 353 to 418&nbsp;MP/s (blur) and from 314 to
+452&nbsp;MP/s (sharpen). For the 0.9&nbsp;MP image the whole filter takes only 2.4&ndash;2.9&nbsp;ms,
+so waking up the thread team, the barrier and Hyper-Threading contention matter much more. The clearest
+case with no benefit is sharpen on 1280&times;720: 8 threads (2.92&times;) is slower than 4 threads (3.51&times;).
+<b>Rows vs. tiles.</b> On the 33&nbsp;MP image both divisions are within about 3% of each other at every
+thread count (e.g. blur at 8 threads: rows 4.33&times;, tiles 4.30&times;; sharpen: 3.90&times; vs.
+3.94&times;). A full image row is only 23&nbsp;KB, and three rows fit in L1/L2 cache, so tiling gives
+no locality advantage for a 3&times;3 kernel. Rows are simpler, so they are our default.
+<b>Best configuration:</b> row division with 8 threads for images of 2&nbsp;MP or more, and 4 threads for
+small images.</p>
+
+<h2>5. Conclusion and limitations</h2>
+<p>A single <code>parallel for</code> over output rows, with a read-only input and a separate output
+buffer, filters large images about 4&times; faster on a 4-core laptop (up to 4.5&times; with
+Hyper-Threading) and gives bit-identical results, with no locks. In practice, an 8K poster scan is
+blurred in 0.08&nbsp;s instead of 0.34&nbsp;s, and the whole load-filter-save run takes 0.16&nbsp;s instead of 0.42&nbsp;s.
+<b>Limitations:</b> the measurements come from one 4-core machine; file I/O is sequential and
+limits the end-to-end speedup to about 2.6&times;; synthetic images were used because no Creative Space
+samples were available to us (content does not affect the run time of these fixed-cost filters); only
+8-bit PPM/PGM is read directly. <b>Realistic improvement:</b> use <code>schedule(dynamic, 16)</code> or
+<code>guided</code> to remove the static-schedule imbalance seen with 6 threads on mixed hyper-threaded
+cores, and overlap or parallelise the I/O (e.g. memory-mapped files, or a compressed format decoded in
+parallel stripes) to raise the application speedup.</p>
+
+<h2>6. Contributions and references</h2>
+<p class="small"><span class="todo">&lt;Name 1&gt;</span>: image I/O (PPM/PGM), Makefile, README.
+<span class="todo">&lt;Name 2&gt;</span>: sequential and OpenMP filter kernels, row and tile division.
+<span class="todo">&lt;Name 3&gt;</span>: verification suite, reference implementation, demo script.
+<span class="todo">&lt;Name 4&gt;</span>: benchmark driver, experiments, plots, report editing.
+All members reviewed the code and contributed to the report and presentation.
+<i>(Edit to match what each member actually did.)</i></p>
+<p class="small">[1] OpenMP Architecture Review Board, <i>OpenMP API Specification 5.2</i>, 2021 &mdash; parallel for,
+schedule, collapse. [2] GNU, <i>GNU libgomp manual</i> (GCC 13). [3] J. Poskanzer et al., <i>Netpbm PPM/PGM
+format specification</i>, netpbm.sourceforge.net. [4] Pillow (PIL fork) 10.x documentation &mdash; used only to make
+and convert test images and to draw plots. [5] R. C. Gonzalez, R. E. Woods, <i>Digital Image Processing</i>, 4th ed.,
+Pearson, 2018 &mdash; spatial filtering and border handling. No external code was reused in the filter, I/O or test code.</p>
+
+</body>
+</html>

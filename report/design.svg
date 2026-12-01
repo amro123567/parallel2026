@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 200" font-family="DejaVu Sans, Arial, sans-serif" font-size="11">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52514e"/>
+    </marker>
+  </defs>
+  <!-- input buffer -->
+  <text x="20" y="16" font-weight="bold">Input buffer (shared, read-only)</text>
+  <rect x="20" y="24" width="190" height="160" fill="#f4f3f0" stroke="#52514e"/>
+  <rect x="20" y="24" width="190" height="40" fill="#2a78d6" fill-opacity="0.18"/>
+  <rect x="20" y="64" width="190" height="40" fill="#eb6834" fill-opacity="0.18"/>
+  <rect x="20" y="104" width="190" height="40" fill="#1baf7a" fill-opacity="0.18"/>
+  <rect x="20" y="144" width="190" height="40" fill="#eda100" fill-opacity="0.18"/>
+  <!-- halo rows read by thread 1 -->
+  <rect x="20" y="60" width="190" height="48" fill="none" stroke="#eb6834" stroke-width="2" stroke-dasharray="4 3"/>
+  <text x="215" y="58" fill="#52514e" font-size="10">T1 reads rows</text>
+  <text x="215" y="70" fill="#52514e" font-size="10">y0-1 ... y1 (halo)</text>
+
+  <!-- threads -->
+  <g font-size="11">
+    <rect x="300" y="30" width="110" height="26" rx="4" fill="#2a78d6"/><text x="355" y="47" fill="#fff" text-anchor="middle">thread 0</text>
+    <rect x="300" y="70" width="110" height="26" rx="4" fill="#eb6834"/><text x="355" y="87" fill="#fff" text-anchor="middle">thread 1</text>
+    <rect x="300" y="110" width="110" height="26" rx="4" fill="#1baf7a"/><text x="355" y="127" fill="#fff" text-anchor="middle">thread 2</text>
+    <rect x="300" y="150" width="110" height="26" rx="4" fill="#eda100"/><text x="355" y="167" fill="#111" text-anchor="middle">thread 3</text>
+  </g>
+  <line x1="212" y1="44" x2="298" y2="43" stroke="#52514e" marker-end="url(#a)"/>
+  <line x1="212" y1="84" x2="298" y2="83" stroke="#52514e" marker-end="url(#a)"/>
+  <line x1="212" y1="124" x2="298" y2="123" stroke="#52514e" marker-end="url(#a)"/>
+  <line x1="212" y1="164" x2="298" y2="163" stroke="#52514e" marker-end="url(#a)"/>
+
+  <!-- output buffer -->
+  <text x="430" y="16" font-weight="bold">Output buffer (disjoint writes)</text>
+  <rect x="430" y="24" width="190" height="40" fill="#2a78d6" fill-opacity="0.35" stroke="#52514e"/>
+  <rect x="430" y="64" width="190" height="40" fill="#eb6834" fill-opacity="0.35" stroke="#52514e"/>
+  <rect x="430" y="104" width="190" height="40" fill="#1baf7a" fill-opacity="0.35" stroke="#52514e"/>
+  <rect x="430" y="144" width="190" height="40" fill="#eda100" fill-opacity="0.35" stroke="#52514e"/>
+  <line x1="412" y1="43" x2="428" y2="43" stroke="#52514e" marker-end="url(#a)"/>
+  <line x1="412" y1="83" x2="428" y2="83" stroke="#52514e" marker-end="url(#a)"/>
+  <line x1="412" y1="123" x2="428" y2="123" stroke="#52514e" marker-end="url(#a)"/>
+  <line x1="412" y1="163" x2="428" y2="163" stroke="#52514e" marker-end="url(#a)"/>
+  <text x="525" y="48" text-anchor="middle" font-size="10">rows 0 .. h/4-1</text>
+  <text x="525" y="88" text-anchor="middle" font-size="10">rows h/4 .. h/2-1</text>
+  <text x="525" y="128" text-anchor="middle" font-size="10">rows h/2 .. 3h/4-1</text>
+  <text x="525" y="168" text-anchor="middle" font-size="10">rows 3h/4 .. h-1</text>
+  <text x="320" y="196" text-anchor="middle" fill="#52514e" font-size="10">#pragma omp parallel for schedule(static): contiguous row bands, implicit barrier at loop end, no locks</text>
+</svg>
